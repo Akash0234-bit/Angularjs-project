@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="crimePredictionApp">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRIMEX — Crime Prediction Intelligence System</title>
+  <meta name="description" content="CRIMEX: An advanced AI-powered crime prediction heatmap and intelligence dashboard for law enforcement agencies." />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- App CSS -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body ng-controller="DashboardController">
+
+  <!-- ==================== SCAN LINE OVERLAY ==================== -->
+  <div class="scanline-overlay"></div>
+  <div class="noise-overlay"></div>
+
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="sidebar" id="sidebar" ng-class="{'sidebar-collapsed': sidebarCollapsed}">
+    <div class="sidebar-logo">
+      <div class="logo-icon">
+        <i class="fas fa-shield-halved"></i>
+      </div>
+      <div class="logo-text" ng-show="!sidebarCollapsed">
+        <span class="logo-primary">CRIME</span><span class="logo-accent">X</span>
+        <span class="logo-subtitle">INTELLIGENCE SYSTEM</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label" ng-show="!sidebarCollapsed">CORE SYSTEMS</div>
+      <a class="nav-item active" id="nav-dashboard" href="#" ng-click="setView('dashboard', $event)">
+        <i class="fas fa-chart-network"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Intelligence Hub</span>
+        <span class="nav-badge" ng-show="!sidebarCollapsed">LIVE</span>
+      </a>
+      <a class="nav-item" id="nav-heatmap" href="#" ng-click="setView('heatmap', $event)">
+        <i class="fas fa-map-location-dot"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Prediction Heatmap</span>
+      </a>
+      <a class="nav-item" id="nav-analytics" href="#" ng-click="setView('analytics', $event)">
+        <i class="fas fa-chart-line"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Crime Analytics</span>
+      </a>
+      <a class="nav-item" id="nav-incidents" href="#" ng-click="setView('incidents', $event)">
+        <i class="fas fa-triangle-exclamation"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Active Incidents</span>
+        <span class="nav-badge danger" ng-show="!sidebarCollapsed">{{activeIncidents.length}}</span>
+      </a>
+
+      <div class="nav-section-label" ng-show="!sidebarCollapsed">INTEL TOOLS</div>
+      <a class="nav-item" id="nav-suspects" href="#" ng-click="setView('suspects', $event)">
+        <i class="fas fa-user-secret"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Suspect Database</span>
+      </a>
+      <a class="nav-item" id="nav-patrol" href="#" ng-click="setView('patrol', $event)">
+        <i class="fas fa-car-side"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Patrol Routes</span>
+      </a>
+
+      <div class="nav-section-label" ng-show="!sidebarCollapsed">SYSTEM</div>
+      <a class="nav-item" id="nav-alerts" href="#" ng-click="setView('alerts', $event)">
+        <i class="fas fa-bell"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Alert Center</span>
+        <span class="pulse-dot" ng-show="!sidebarCollapsed"></span>
+      </a>
+      <a class="nav-item" id="nav-settings" href="#" ng-click="setView('settings', $event)">
+        <i class="fas fa-sliders"></i>
+        <span class="nav-label" ng-show="!sidebarCollapsed">Settings</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer" ng-show="!sidebarCollapsed">
+      <div class="officer-card">
+        <div class="officer-avatar">
+          <i class="fas fa-user-shield"></i>
+        </div>
+        <div class="officer-info">
+          <div class="officer-name">Cpt. R. Anderson</div>
+          <div class="officer-rank">Senior Intelligence Officer</div>
+        </div>
+        <div class="officer-status online"></div>
+      </div>
+    </div>
+
+    <button class="sidebar-toggle" id="sidebarToggle" ng-click="toggleSidebar()">
+      <i class="fas" ng-class="sidebarCollapsed ? 'fa-chevron-right' : 'fa-chevron-left'"></i>
+    </button>
+  </aside>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="main-content" id="mainContent" ng-class="{'main-expanded': sidebarCollapsed}">
+
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="system-status">
+          <span class="status-dot active"></span>
+          <span class="status-text">SYSTEM OPERATIONAL</span>
+        </div>
+        <div class="threat-level" ng-class="'threat-' + threatLevel.toLowerCase()">
+          <i class="fas fa-radiation"></i>
+          <span>THREAT LEVEL: <strong>{{threatLevel}}</strong></span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="live-clock" id="liveClock">{{currentTime}}</div>
+        <div class="live-date">{{currentDate}}</div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="weather-info">
+          <i class="fas fa-cloud-moon"></i>
+          <span>23°C | Cloudy</span>
+        </div>
+        <button class="icon-btn" id="notifBtn" ng-click="toggleNotifications()" title="Notifications">
+          <i class="fas fa-bell"></i>
+          <span class="btn-badge">{{notifications.length}}</span>
+        </button>
+        <button class="icon-btn" id="fullscreenBtn" ng-click="toggleFullscreen()" title="Fullscreen">
+          <i class="fas fa-expand"></i>
+        </button>
+        <div class="emergency-btn" id="emergencyBtn" ng-click="triggerEmergency()">
+          <i class="fas fa-siren-on"></i>
+          <span>EMERGENCY</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- NOTIFICATION PANEL -->
+    <div class="notification-panel glass" ng-show="showNotifications" id="notifPanel">
+      <div class="notif-header">
+        <span>ALERT CENTER</span>
+        <button ng-click="clearNotifications()"><i class="fas fa-trash"></i> Clear All</button>
+      </div>
+      <div class="notif-list">
+        <div class="notif-item" ng-repeat="n in notifications" ng-class="'notif-' + n.type">
+          <i class="fas" ng-class="n.icon"></i>
+          <div class="notif-content">
+            <div class="notif-title">{{n.title}}</div>
+            <div class="notif-msg">{{n.message}}</div>
+            <div class="notif-time">{{n.time}}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ DASHBOARD VIEW ============ -->
+    <section class="view-section" id="view-dashboard" ng-show="currentView === 'dashboard'">
+
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Intelligence Hub</h1>
+          <div class="section-subtitle">Real-time crime prediction & situational awareness</div>
+        </div>
+        <div class="header-actions">
+          <button class="btn-secondary" ng-click="refreshData()">
+            <i class="fas fa-rotate"></i> Refresh
+          </button>
+          <button class="btn-primary" ng-click="generateReport()">
+            <i class="fas fa-file-shield"></i> Generate Report
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI CARDS -->
+      <div class="kpi-grid">
+        <div class="kpi-card glass" ng-repeat="kpi in kpiCards" ng-class="'kpi-' + kpi.type">
+          <div class="kpi-icon">
+            <i class="fas" ng-class="kpi.icon"></i>
+          </div>
+          <div class="kpi-body">
+            <div class="kpi-value counter" id="kpi-{{$index}}">{{kpi.value}}</div>
+            <div class="kpi-label">{{kpi.label}}</div>
+            <div class="kpi-change" ng-class="kpi.trend > 0 ? 'trend-up' : 'trend-down'">
+              <i class="fas" ng-class="kpi.trend > 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'"></i>
+              {{Math.abs(kpi.trend)}}% vs last week
+            </div>
+          </div>
+          <div class="kpi-spark" id="spark-{{$index}}"></div>
+          <div class="kpi-glow"></div>
+        </div>
+      </div>
+
+      <!-- MAIN GRID -->
+      <div class="dashboard-grid">
+
+        <!-- MAP PANEL -->
+        <div class="panel glass map-panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <i class="fas fa-satellite-dish"></i>
+              Live Crime Prediction Map
+              <span class="live-badge">● LIVE</span>
+            </div>
+            <div class="panel-controls">
+              <button class="ctrl-btn" ng-class="{active: mapLayer === 'heatmap'}" ng-click="setMapLayer('heatmap')">Heatmap</button>
+              <button class="ctrl-btn" ng-class="{active: mapLayer === 'incidents'}" ng-click="setMapLayer('incidents')">Incidents</button>
+              <button class="ctrl-btn" ng-class="{active: mapLayer === 'patrol'}" ng-click="setMapLayer('patrol')">Patrol</button>
+            </div>
+          </div>
+          <div id="crimeMap" class="map-container"></div>
+          <div class="map-legend">
+            <div class="legend-item"><span class="legend-dot" style="background:#d90429"></span>Critical</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#ff6b00"></span>High</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#ffd60a"></span>Medium</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#06d6a0"></span>Low</div>
+          </div>
+        </div>
+
+        <!-- SIDE PANELS -->
+        <div class="side-panels">
+
+          <!-- RISK GAUGE -->
+          <div class="panel glass risk-panel">
+            <div class="panel-header">
+              <div class="panel-title"><i class="fas fa-gauge-high"></i> City Risk Index</div>
+            </div>
+            <div class="risk-gauge-container">
+              <canvas id="riskGauge" width="200" height="120"></canvas>
+              <div class="risk-gauge-value">{{riskScore}}<span class="risk-unit">/100</span></div>
+              <div class="risk-label" ng-class="'risk-label-' + riskLevel.toLowerCase()">{{riskLevel}} RISK</div>
+            </div>
+            <div class="risk-zones">
+              <div class="risk-zone" ng-repeat="zone in riskZones">
+                <div class="zone-name">{{zone.name}}</div>
+                <div class="zone-bar-wrapper">
+                  <div class="zone-bar" ng-style="{'width': zone.risk + '%', 'background': zone.color}"></div>
+                </div>
+                <div class="zone-score" ng-style="{'color': zone.color}">{{zone.risk}}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CRIME TYPE DONUT -->
+          <div class="panel glass chart-panel">
+            <div class="panel-header">
+              <div class="panel-title"><i class="fas fa-chart-pie"></i> Crime Distribution</div>
+              <select class="panel-select" ng-model="crimeTimeFilter" ng-change="updateCrimeChart()">
+                <option value="today">Today</option>
+                <option value="week">This Week</option>
+                <option value="month">This Month</option>
+              </select>
+            </div>
+            <div class="chart-container-sm">
+              <canvas id="crimeTypeChart"></canvas>
+            </div>
+            <div class="crime-type-legend">
+              <div class="ct-item" ng-repeat="ct in crimeTypes">
+                <span class="ct-dot" ng-style="{'background': ct.color}"></span>
+                <span class="ct-name">{{ct.name}}</span>
+                <span class="ct-pct">{{ct.pct}}%</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- BOTTOM ROW -->
+      <div class="bottom-grid">
+
+        <!-- TIMELINE CHART -->
+        <div class="panel glass timeline-panel">
+          <div class="panel-header">
+            <div class="panel-title"><i class="fas fa-chart-area"></i> 24-Hour Crime Timeline</div>
+            <div class="panel-controls">
+              <button class="ctrl-btn active" id="tlAll" ng-click="setTimelineFilter('all', $event)">All</button>
+              <button class="ctrl-btn" id="tlViolent" ng-click="setTimelineFilter('violent', $event)">Violent</button>
+              <button class="ctrl-btn" id="tlProperty" ng-click="setTimelineFilter('property', $event)">Property</button>
+            </div>
+          </div>
+          <div class="chart-container-lg">
+            <canvas id="timelineChart"></canvas>
+          </div>
+        </div>
+
+        <!-- RECENT INCIDENTS TABLE -->
+        <div class="panel glass incidents-panel">
+          <div class="panel-header">
+            <div class="panel-title"><i class="fas fa-list-ul"></i> Recent Incidents</div>
+            <button class="ctrl-btn" ng-click="setView('incidents', $event)">View All →</button>
+          </div>
+          <div class="incidents-table">
+            <div class="incident-row header-row">
+              <span>ID</span>
+              <span>Type</span>
+              <span>Location</span>
+              <span>Time</span>
+              <span>Severity</span>
+            </div>
+            <div class="incident-row" ng-repeat="inc in recentIncidents | limitTo:6" ng-class="'sev-' + inc.severity.toLowerCase()">
+              <span class="inc-id">#{{inc.id}}</span>
+              <span class="inc-type"><i class="fas" ng-class="inc.icon"></i> {{inc.type}}</span>
+              <span class="inc-loc">{{inc.location}}</span>
+              <span class="inc-time">{{inc.time}}</span>
+              <span class="inc-sev"><span class="sev-badge sev-{{inc.severity.toLowerCase()}}">{{inc.severity}}</span></span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- ============ HEATMAP VIEW ============ -->
+    <section class="view-section" id="view-heatmap" ng-show="currentView === 'heatmap'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Prediction Heatmap</h1>
+          <div class="section-subtitle">AI-powered crime probability overlay</div>
+        </div>
+        <div class="header-actions">
+          <select class="panel-select lg" ng-model="heatmapTimeRange">
+            <option value="6h">Next 6 Hours</option>
+            <option value="12h">Next 12 Hours</option>
+            <option value="24h">Next 24 Hours</option>
+            <option value="week">Next 7 Days</option>
+          </select>
+          <button class="btn-primary" ng-click="runPrediction()">
+            <i class="fas fa-brain"></i> Run AI Prediction
+          </button>
+        </div>
+      </div>
+      <div class="fullmap-container">
+        <div id="fullMap" class="full-map"></div>
+        <div class="map-sidebar glass">
+          <div class="mapsb-title">PREDICTION ENGINE</div>
+          <div class="model-stats">
+            <div class="model-stat">
+              <div class="ms-label">Model Accuracy</div>
+              <div class="ms-value accent">94.7%</div>
+            </div>
+            <div class="model-stat">
+              <div class="ms-label">Data Points Analyzed</div>
+              <div class="ms-value">2.4M</div>
+            </div>
+            <div class="model-stat">
+              <div class="ms-label">Last Training</div>
+              <div class="ms-value">2h ago</div>
+            </div>
+          </div>
+          <div class="mapsb-title" style="margin-top:20px">HOTSPOT ZONES</div>
+          <div class="hotspot-list">
+            <div class="hotspot-item" ng-repeat="h in hotspots">
+              <div class="hs-rank">#{{$index + 1}}</div>
+              <div class="hs-info">
+                <div class="hs-name">{{h.name}}</div>
+                <div class="hs-prob">{{h.probability}}% probability</div>
+              </div>
+              <div class="hs-bar-wrap">
+                <div class="hs-bar" ng-style="{'width': h.probability + '%', 'background': h.color}"></div>
+              </div>
+            </div>
+          </div>
+          <div class="mapsb-title" style="margin-top:20px">FILTER BY TYPE</div>
+          <div class="filter-tags">
+            <span class="filter-tag active" ng-repeat="ct in crimeTypes" ng-click="toggleCrimeFilter(ct)" ng-class="{active: ct.active}" ng-style="ct.active ? {'border-color': ct.color, 'color': ct.color} : {}">{{ct.name}}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ANALYTICS VIEW ============ -->
+    <section class="view-section" id="view-analytics" ng-show="currentView === 'analytics'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Crime Analytics</h1>
+          <div class="section-subtitle">Comprehensive statistical analysis & trend forecasting</div>
+        </div>
+      </div>
+      <div class="analytics-grid">
+        <div class="panel glass">
+          <div class="panel-header">
+            <div class="panel-title"><i class="fas fa-chart-bar"></i> Monthly Crime Volume</div>
+          </div>
+          <div class="chart-container-lg">
+            <canvas id="monthlyChart"></canvas>
+          </div>
+        </div>
+        <div class="panel glass">
+          <div class="panel-header">
+            <div class="panel-title"><i class="fas fa-chart-radar"></i> Crime by Day of Week</div>
+          </div>
+          <div class="chart-container-lg">
+            <canvas id="weekdayChart"></canvas>
+          </div>
+        </div>
+        <div class="panel glass">
+          <div class="panel-header">
+            <div class="panel-title"><i class="fas fa-chart-line"></i> Year-over-Year Comparison</div>
+          </div>
+          <div class="chart-container-lg">
+            <canvas id="yoyChart"></canvas>
+          </div>
+        </div>
+        <div class="panel glass">
+          <div class="panel-header">
+            <div class="panel-title"><i class="fas fa-chart-scatter"></i> Crime vs. Time of Day</div>
+          </div>
+          <div class="chart-container-lg">
+            <canvas id="hourlyChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ INCIDENTS VIEW ============ -->
+    <section class="view-section" id="view-incidents" ng-show="currentView === 'incidents'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Active Incidents</h1>
+          <div class="section-subtitle">Real-time incident management & dispatch</div>
+        </div>
+        <div class="header-actions">
+          <div class="search-box">
+            <i class="fas fa-magnifying-glass"></i>
+            <input type="text" placeholder="Search incidents..." ng-model="incidentSearch" id="incidentSearchInput" />
+          </div>
+          <select class="panel-select" ng-model="incidentFilter">
+            <option value="">All Severity</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
+          </select>
+        </div>
+      </div>
+      <div class="incidents-grid">
+        <div class="incident-card glass" ng-repeat="inc in activeIncidents | filter:incidentSearch | filter:{severity: incidentFilter} | orderBy:'-time'" ng-class="'inc-card-' + inc.severity.toLowerCase()">
+          <div class="ic-header">
+            <div class="ic-id">#{{inc.id}}</div>
+            <span class="sev-badge sev-{{inc.severity.toLowerCase()}}">{{inc.severity}}</span>
+            <span class="ic-status" ng-class="'status-' + inc.status.toLowerCase()">{{inc.status}}</span>
+          </div>
+          <div class="ic-type"><i class="fas" ng-class="inc.icon"></i> {{inc.type}}</div>
+          <div class="ic-location"><i class="fas fa-location-dot"></i> {{inc.location}}</div>
+          <div class="ic-meta">
+            <span><i class="fas fa-clock"></i> {{inc.time}}</span>
+            <span><i class="fas fa-user-shield"></i> {{inc.officer}}</span>
+          </div>
+          <div class="ic-actions">
+            <button class="btn-sm-primary"><i class="fas fa-walkie-talkie"></i> Dispatch</button>
+            <button class="btn-sm-secondary"><i class="fas fa-file-alt"></i> Report</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SUSPECTS VIEW ============ -->
+    <section class="view-section" id="view-suspects" ng-show="currentView === 'suspects'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Suspect Database</h1>
+          <div class="section-subtitle">Intelligence files & behavioral profiling</div>
+        </div>
+        <div class="header-actions">
+          <div class="search-box">
+            <i class="fas fa-magnifying-glass"></i>
+            <input type="text" placeholder="Search suspects..." ng-model="suspectSearch" id="suspectSearchInput" />
+          </div>
+        </div>
+      </div>
+      <div class="suspects-grid">
+        <div class="suspect-card glass" ng-repeat="s in suspects | filter:suspectSearch">
+          <div class="suspect-header">
+            <div class="suspect-avatar" ng-style="{'border-color': s.dangerColor}">
+              <i class="fas fa-user-secret"></i>
+            </div>
+            <div class="suspect-id-badge" ng-style="{'background': s.dangerColor + '33', 'border-color': s.dangerColor, 'color': s.dangerColor}">{{s.dangerLevel}}</div>
+          </div>
+          <div class="suspect-name">{{s.name}}</div>
+          <div class="suspect-alias">AKA: "{{s.alias}}"</div>
+          <div class="suspect-tags">
+            <span class="s-tag" ng-repeat="tag in s.charges">{{tag}}</span>
+          </div>
+          <div class="suspect-info">
+            <div class="si-row"><i class="fas fa-id-card"></i> ID: {{s.id}}</div>
+            <div class="si-row"><i class="fas fa-location-dot"></i> {{s.lastSeen}}</div>
+            <div class="si-row"><i class="fas fa-calendar"></i> {{s.lastSighted}}</div>
+          </div>
+          <div class="suspect-risk">
+            <div class="sr-label">Risk Score</div>
+            <div class="sr-bar-wrap">
+              <div class="sr-bar" ng-style="{'width': s.riskScore + '%', 'background': s.dangerColor}"></div>
+            </div>
+            <div class="sr-score" ng-style="{'color': s.dangerColor}">{{s.riskScore}}/100</div>
+          </div>
+          <button class="btn-sm-primary full-width"><i class="fas fa-folder-open"></i> Open File</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PATROL VIEW ============ -->
+    <section class="view-section" id="view-patrol" ng-show="currentView === 'patrol'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Patrol Routes</h1>
+          <div class="section-subtitle">Optimized patrol deployment & tracking</div>
+        </div>
+      </div>
+      <div class="patrol-grid">
+        <div id="patrolMap" class="patrol-map-container glass"></div>
+        <div class="patrol-sidebar">
+          <div class="panel glass">
+            <div class="panel-header">
+              <div class="panel-title"><i class="fas fa-car-side"></i> Active Units</div>
+            </div>
+            <div class="unit-list">
+              <div class="unit-item" ng-repeat="unit in patrolUnits">
+                <div class="unit-icon" ng-style="{'color': unit.color}"><i class="fas fa-car-side"></i></div>
+                <div class="unit-info">
+                  <div class="unit-id">{{unit.id}}</div>
+                  <div class="unit-location">{{unit.location}}</div>
+                </div>
+                <div class="unit-status" ng-class="'ustatus-' + unit.status.toLowerCase()">{{unit.status}}</div>
+              </div>
+            </div>
+          </div>
+          <div class="panel glass" style="margin-top:16px">
+            <div class="panel-header">
+              <div class="panel-title"><i class="fas fa-chart-column"></i> Unit Performance</div>
+            </div>
+            <div class="chart-container-sm">
+              <canvas id="patrolChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ALERTS VIEW ============ -->
+    <section class="view-section" id="view-alerts" ng-show="currentView === 'alerts'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">Alert Center</h1>
+          <div class="section-subtitle">System notifications & predictive warnings</div>
+        </div>
+      </div>
+      <div class="alerts-list">
+        <div class="alert-item glass" ng-repeat="alert in allAlerts" ng-class="'alert-' + alert.level">
+          <div class="alert-icon"><i class="fas" ng-class="alert.icon"></i></div>
+          <div class="alert-body">
+            <div class="alert-title">{{alert.title}}</div>
+            <div class="alert-desc">{{alert.description}}</div>
+            <div class="alert-time">{{alert.timestamp}}</div>
+          </div>
+          <div class="alert-actions">
+            <button class="btn-sm-primary" ng-click="acknowledgeAlert(alert)">Acknowledge</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS VIEW ============ -->
+    <section class="view-section" id="view-settings" ng-show="currentView === 'settings'">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h1 class="section-title">System Settings</h1>
+          <div class="section-subtitle">Dashboard configuration & preferences</div>
+        </div>
+      </div>
+      <div class="settings-grid">
+        <div class="panel glass settings-panel">
+          <div class="settings-group">
+            <div class="sg-title"><i class="fas fa-palette"></i> Display</div>
+            <div class="setting-item">
+              <div class="si-label">Threat Overlay Intensity</div>
+              <input type="range" min="0" max="100" ng-model="settings.overlayIntensity" class="setting-range" />
+              <span class="si-value">{{settings.overlayIntensity}}%</span>
+            </div>
+            <div class="setting-item">
+              <div class="si-label">Scanline Effect</div>
+              <label class="toggle-switch">
+                <input type="checkbox" ng-model="settings.scanlines" ng-change="toggleScanlines()" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-item">
+              <div class="si-label">Animation Speed</div>
+              <select class="panel-select" ng-model="settings.animSpeed">
+                <option value="slow">Slow</option>
+                <option value="normal">Normal</option>
+                <option value="fast">Fast</option>
+              </select>
+            </div>
+          </div>
+          <div class="settings-group">
+            <div class="sg-title"><i class="fas fa-bell"></i> Notifications</div>
+            <div class="setting-item">
+              <div class="si-label">Sound Alerts</div>
+              <label class="toggle-switch">
+                <input type="checkbox" ng-model="settings.soundAlerts" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-item">
+              <div class="si-label">Critical Alerts Only</div>
+              <label class="toggle-switch">
+                <input type="checkbox" ng-model="settings.criticalOnly" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-item">
+              <div class="si-label">Auto-refresh Interval (sec)</div>
+              <input type="number" ng-model="settings.refreshInterval" class="setting-input" min="5" max="300" />
+            </div>
+          </div>
+          <div class="settings-group">
+            <div class="sg-title"><i class="fas fa-brain"></i> AI Prediction Engine</div>
+            <div class="setting-item">
+              <div class="si-label">Prediction Model</div>
+              <select class="panel-select" ng-model="settings.predModel">
+                <option value="lstm">LSTM Neural Net</option>
+                <option value="rf">Random Forest</option>
+                <option value="xgb">XGBoost</option>
+                <option value="ensemble">Ensemble (Best)</option>
+              </select>
+            </div>
+            <div class="setting-item">
+              <div class="si-label">Confidence Threshold</div>
+              <input type="range" min="50" max="99" ng-model="settings.confidence" class="setting-range" />
+              <span class="si-value">{{settings.confidence}}%</span>
+            </div>
+          </div>
+          <button class="btn-primary" style="width:100%;margin-top:20px" ng-click="saveSettings()">
+            <i class="fas fa-floppy-disk"></i> Save Settings
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- LOADING SCREEN -->
+  <div class="loading-screen" id="loadingScreen">
+    <div class="loading-content">
+      <div class="loading-logo">
+        <i class="fas fa-shield-halved"></i>
+        <span>CRIME<span class="accent">X</span></span>
+      </div>
+      <div class="loading-text">INITIALIZING INTELLIGENCE SYSTEMS...</div>
+      <div class="loading-bar-wrap">
+        <div class="loading-bar" id="loadingBar"></div>
+      </div>
+      <div class="loading-steps" id="loadingSteps">Connecting to database...</div>
+    </div>
+  </div>
+
+  <!-- EMERGENCY MODAL -->
+  <div class="modal-overlay" id="emergencyModal" ng-show="showEmergencyModal">
+    <div class="modal-box glass emergency-modal">
+      <div class="modal-icon"><i class="fas fa-siren-on"></i></div>
+      <h2>EMERGENCY BROADCAST</h2>
+      <p>This will send an emergency alert to all on-duty units. Are you sure?</p>
+      <div class="modal-actions">
+        <button class="btn-danger" ng-click="confirmEmergency()"><i class="fas fa-broadcast-tower"></i> BROADCAST NOW</button>
+        <button class="btn-secondary" ng-click="showEmergencyModal = false">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCRIPTS ==================== -->
+  <!-- AngularJS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/angular.js/1.8.3/angular.min.js"></script>
+  <!-- Leaflet -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Leaflet Heatmap plugin -->
+  <script src="https://cdn.jsdelivr.net/npm/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- App JS -->
+  <script src="app.js"></script>
+</body>
+</html>
